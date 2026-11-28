@@ -1,8 +1,8 @@
 {
-    "name": "@niivue/workspace",
+    "name": "neurovol",
     "version": "0.1.0",
     "private": true,
-    "description": "The niivue workspace for niivue related packages",
+    "description": "NeuroVol: interactive brain MRI volume rendering, built on the NiiVue engine",
     "workspaces": [
         "packages/*"
     ],

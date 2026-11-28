@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>NeuroVol · Brain MRI Volume Renderer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2337e0c8' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2337e0c8'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="neurovol.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="13" />
+          <path d="M3 16h7l3-7 4 14 3-7h9" />
+        </svg>
+        <div>
+          <h1>NeuroVol</h1>
+          <p>Interactive brain MRI volume rendering</p>
+        </div>
+      </div>
+      <nav class="segmented" id="viewMode" aria-label="View mode">
+        <button data-view="render" class="active">3D</button>
+        <button data-view="multiplanar">Multiplanar</button>
+        <button data-view="axial">Axial</button>
+        <button data-view="coronal">Coronal</button>
+        <button data-view="sagittal">Sagittal</button>
+      </nav>
+      <div class="actions">
+        <button id="openBtn" class="ghost">Open scan…</button>
+        <button id="shotBtn" class="primary">Save PNG</button>
+      </div>
+    </header>
+
+    <aside class="panel">
+      <section>
+        <h2>Scan</h2>
+        <div class="scan-list" id="scanList"></div>
+        <p class="hint">Or drop a NIfTI / MGZ / NRRD file onto the view.</p>
+      </section>
+
+      <section>
+        <h2>Presets</h2>
+        <div class="chips" id="presets">
+          <button data-preset="surface">Cortex surface</button>
+          <button data-preset="tissue">Tissue glow</button>
+          <button data-preset="xray">X-ray</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Transfer function</h2>
+        <label class="field">
+          <span>Colormap</span>
+          <select id="colormap"></select>
+        </label>
+        <label class="field">
+          <span>Window low <output id="calMinOut"></output></span>
+          <input type="range" id="calMin" step="any" />
+        </label>
+        <label class="field">
+          <span>Window high <output id="calMaxOut"></output></span>
+          <input type="range" id="calMax" step="any" />
+        </label>
+        <label class="field">
+          <span>Volume opacity <output id="opacityOut">1.00</output></span>
+          <input type="range" id="opacity" min="0" max="1" step="0.01" value="1" />
+        </label>
+      </section>
+
+      <section>
+        <h2>Gradient &amp; lighting</h2>
+        <label class="field">
+          <span>Gradient opacity <output id="gradOut">0.70</output></span>
+          <input type="range" id="grad" min="0" max="1" step="0.05" value="0.7" />
+        </label>
+        <label class="field">
+          <span>Silhouette <output id="silOut">0.00</output></span>
+          <input type="range" id="sil" min="0" max="0.95" step="0.05" value="0" />
+        </label>
+        <label class="field">
+          <span>Illumination <output id="illumOut">0.70</output></span>
+          <input type="range" id="illum" min="0" max="1" step="0.05" value="0.7" />
+        </label>
+      </section>
+
+      <section>
+        <h2>Clip plane
+          <label class="switch"><input type="checkbox" id="clipOn" checked /><i></i></label>
+        </h2>
+        <label class="field">
+          <span>Depth <output id="clipDepthOut">0.20</output></span>
+          <input type="range" id="clipDepth" min="-0.9" max="0.9" step="0.01" value="0.2" />
+        </label>
+        <label class="field">
+          <span>Azimuth <output id="clipAziOut">270°</output></span>
+          <input type="range" id="clipAzi" min="0" max="359" step="1" value="270" />
+        </label>
+        <label class="field">
+          <span>Elevation <output id="clipElevOut">0°</output></span>
+          <input type="range" id="clipElev" min="-89" max="89" step="1" value="0" />
+        </label>
+      </section>
+    </aside>
+
+    <main class="viewport">
+      <canvas id="gl1"></canvas>
+      <div class="loading" id="loading">Loading scan…</div>
+    </main>
+
+    <footer class="statusbar">
+      <span id="scanInfo">No scan loaded</span>
+      <span id="voxelInfo" class="mono">Hover the view to read voxel values</span>
+      <span class="credit">Rendering engine: NiiVue (BSD-2)</span>
+    </footer>
+
+    <script type="module">
+      import { Niivue, SHOW_RENDER } from './niivue/index.ts'
+
+      const SCANS = [
+        { name: 'MNI152 T1', detail: 'Template · 1 mm', url: '../demos/images/mni152.nii.gz' },
+        { name: 'MNI152 2009', detail: 'Template · high-res', url: '../demos/images/MNI152_2009_template.nii.gz' },
+        { name: 'FreeSurfer brain', detail: 'Skull-stripped T1', url: '../demos/images/fs/brainmask.mgz' },
+        { name: 'FLAIR', detail: 'Clinical FLAIR', url: '../demos/images/FLAIR.nii.gz' },
+        { name: 'avg152 T1', detail: 'Low-res average', url: '../demos/images/avg152T1_RL_nifti.nii.gz' },
+      ]
+
+      const PRESETS = {
+        surface: { colormap: 'gray', grad: 0.9, sil: 0.3, illum: 0.8, opacity: 1 },
+        tissue: { colormap: 'plasma', grad: 0.4, sil: 0.0, illum: 0.6, opacity: 0.8 },
+        xray: { colormap: 'gray', grad: 0.0, sil: 0.0, illum: 0.0, opacity: 0.35 },
+      }
+
+      const $ = (id) => document.getElementById(id)
+      const fmt = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2))
+
+      const nv = new Niivue({
+        backColor: [0.043, 0.055, 0.075, 1],
+        crosshairColor: [0.216, 0.878, 0.784, 1],
+        clipPlaneColor: [0.216, 0.878, 0.784, 0.18],
+        show3Dcrosshair: false,
+        isOrientCube: true,
+        gradientOpacity: 0.7,
+        onLocationChange: (d) => ($('voxelInfo').textContent = d.string),
+      })
+      await nv.attachToCanvas($('gl1'))
+      nv.opts.multiplanarShowRender = SHOW_RENDER.ALWAYS
+      nv.opts.gradientOrder = 2
+      nv.setSliceType(nv.sliceTypeRender)
+
+      // ---- loading scans -------------------------------------------------
+      nv.onImageLoaded = (vol) => {
+        $('loading').hidden = true
+        const [, x, y, z] = vol.hdr.dims
+        const [, sx, sy, sz] = vol.hdr.pixDims
+        $('scanInfo').textContent = `${vol.name} · ${x}×${y}×${z} · ${sx.toFixed(2)}×${sy.toFixed(2)}×${sz.toFixed(2)} mm`
+        for (const id of ['calMin', 'calMax']) {
+          $(id).min = vol.global_min
+          $(id).max = vol.global_max
+        }
+        $('calMin').value = vol.cal_min
+        $('calMax').value = vol.cal_max
+        applyAll()
+      }
+
+      async function loadScan(url, btn) {
+        document.querySelectorAll('.scan').forEach((b) => b.classList.toggle('active', b === btn))
+        $('loading').hidden = false
+        await nv.loadVolumes([{ url }])
+      }
+
+      SCANS.forEach((s, i) => {
+        const b = document.createElement('button')
+        b.className = 'scan'
+        b.innerHTML = `<strong>${s.name}</strong><small>${s.detail}</small>`
+        b.onclick = () => loadScan(s.url, b)
+        $('scanList').appendChild(b)
+        if (i === 0) loadScan(s.url, b)
+      })
+
+      $('openBtn').onclick = () => {
+        const input = Object.assign(document.createElement('input'), { type: 'file' })
+        input.onchange = async () => {
+          if (!input.files.length) return
+          document.querySelectorAll('.scan').forEach((b) => b.classList.remove('active'))
+          $('loading').hidden = false
+          if (nv.volumes.length) nv.removeVolume(nv.volumes[0])
+          await nv.loadFromFile(input.files[0])
+        }
+        input.click()
+      }
+      $('shotBtn').onclick = () => nv.saveScene('neurovol.png')
+
+      // ---- view mode -----------------------------------------------------
+      const VIEWS = {
+        render: nv.sliceTypeRender,
+        multiplanar: nv.sliceTypeMultiplanar,
+        axial: nv.sliceTypeAxial,
+        coronal: nv.sliceTypeCoronal,
+        sagittal: nv.sliceTypeSagittal,
+      }
+      $('viewMode').onclick = (e) => {
+        const view = e.target.dataset.view
+        if (!view) return
+        $('viewMode').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === e.target))
+        nv.setSliceType(VIEWS[view])
+      }
+
+      // ---- colormaps -----------------------------------------------------
+      const preferred = ['gray', 'bone', 'plasma', 'viridis', 'inferno', 'hot', 'warm', 'cool', 'winter', 'blue2red']
+      const available = nv.colormaps()
+      for (const name of [...preferred.filter((n) => available.includes(n)), ...available.filter((n) => !preferred.includes(n) && !n.startsWith('$'))]) {
+        $('colormap').add(new Option(name, name))
+      }
+
+      // ---- controls ------------------------------------------------------
+      function applyWindow() {
+        const vol = nv.volumes[0]
+        if (!vol) return
+        let lo = parseFloat($('calMin').value)
+        let hi = parseFloat($('calMax').value)
+        if (lo >= hi) [lo, hi] = [hi, lo + 1e-6]
+        vol.cal_min = lo
+        vol.cal_max = hi
+        $('calMinOut').textContent = fmt(lo)
+        $('calMaxOut').textContent = fmt(hi)
+        nv.updateGLVolume()
+      }
+      function applyOpacity() {
+        if (!nv.volumes.length) return
+        const v = parseFloat($('opacity').value)
+        $('opacityOut').textContent = v.toFixed(2)
+        nv.setOpacity(0, v)
+      }
+      function applyGradient() {
+        const g = parseFloat($('grad').value)
+        const s = parseFloat($('sil').value)
+        $('gradOut').textContent = g.toFixed(2)
+        $('silOut').textContent = s.toFixed(2)
+        nv.setGradientOpacity(g, s)
+      }
+      function applyIllum() {
+        const v = parseFloat($('illum').value)
+        $('illumOut').textContent = v.toFixed(2)
+        nv.setVolumeRenderIllumination(v)
+      }
+      function applyClip() {
+        const d = parseFloat($('clipDepth').value)
+        const a = parseInt($('clipAzi').value)
+        const e = parseInt($('clipElev').value)
+        $('clipDepthOut').textContent = d.toFixed(2)
+        $('clipAziOut').textContent = `${a}°`
+        $('clipElevOut').textContent = `${e}°`
+        document.querySelectorAll('#clipDepth, #clipAzi, #clipElev').forEach((el) => (el.disabled = !$('clipOn').checked))
+        nv.setClipPlane($('clipOn').checked ? [d, a, e] : [2, 0, 0])
+      }
+      function applyColormap() {
+        if (nv.volumes.length) nv.setColormap(nv.volumes[0].id, $('colormap').value)
+      }
+      function applyAll() {
+        applyWindow()
+        applyOpacity()
+        applyGradient()
+        applyIllum()
+        applyClip()
+        applyColormap()
+      }
+
+      $('calMin').oninput = $('calMax').oninput = applyWindow
+      $('opacity').oninput = applyOpacity
+      $('grad').oninput = $('sil').oninput = applyGradient
+      $('illum').oninput = applyIllum
+      $('clipDepth').oninput = $('clipAzi').oninput = $('clipElev').oninput = $('clipOn').onchange = applyClip
+      $('colormap').onchange = applyColormap
+
+      $('presets').onclick = (e) => {
+        const p = PRESETS[e.target.dataset.preset]
+        if (!p) return
+        $('presets').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === e.target))
+        $('colormap').value = p.colormap
+        $('grad').value = p.grad
+        $('sil').value = p.sil
+        $('illum').value = p.illum
+        $('opacity').value = p.opacity
+        applyColormap()
+        applyGradient()
+        applyIllum()
+        applyOpacity()
+      }
+    </script>
+  </body>
+</html>

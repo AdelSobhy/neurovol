@@ -14,7 +14,7 @@ export default defineConfig({
         }
     },
     server: {
-        open: '/src/index.html',
+        open: '/src/neurovol.html',
         fs: {
             // Allow serving files from one level up to the project root
             allow: ['../..']
