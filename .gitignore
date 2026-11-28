@@ -54,3 +54,5 @@ packages/niivue/public/
 
 # dynamic API docs
 packages/docs/docs/api
+# local caches
+.cache/
