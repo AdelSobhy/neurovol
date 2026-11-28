@@ -42,9 +42,9 @@
       <section>
         <h2>Presets</h2>
         <div class="chips" id="presets">
-          <button data-preset="surface">Cortex surface</button>
+          <button data-preset="boundaries">Tissue boundaries</button>
           <button data-preset="tissue">Tissue glow</button>
-          <button data-preset="xray">X-ray</button>
+          <button data-preset="solid">Solid surface</button>
         </div>
       </section>
 
@@ -126,9 +126,9 @@
       ]
 
       const PRESETS = {
-        surface: { colormap: 'gray', grad: 0.9, sil: 0.3, illum: 0.8, opacity: 1 },
+        boundaries: { colormap: 'gray', grad: 0.9, sil: 0.3, illum: 0.8, opacity: 1 },
         tissue: { colormap: 'plasma', grad: 0.4, sil: 0.0, illum: 0.6, opacity: 0.8 },
-        xray: { colormap: 'gray', grad: 0.0, sil: 0.0, illum: 0.0, opacity: 0.35 },
+        solid: { colormap: 'gray', grad: 0.0, sil: 0.0, illum: 0.0, opacity: 0.35 },
       }
 
       const $ = (id) => document.getElementById(id)
