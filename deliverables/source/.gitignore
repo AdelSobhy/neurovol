@@ -1,0 +1,5 @@
+node_modules/
+apply_theme.js
+# raw app pictures: capture.cjs takes them again, the slides use the crops
+figures/[AB]_*.png
+!figures/A_app.png

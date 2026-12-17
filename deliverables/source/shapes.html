@@ -1,0 +1,138 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  body { margin: 0; background: transparent; font-family: Calibri; }
+  .fig { position: relative; display: inline-block; }
+  svg text { font-family: Calibri; }
+  .stack { width: 760px; height: 760px; perspective: 1900px; }
+  .stack div { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateY(40px) rotateX(64deg) rotateZ(-34deg); }
+  .stack img { position: absolute; left: 190px; top: 150px; width: 400px; height: 470px; background: rgb(55 224 200 / .10); border: 2px solid rgb(55 224 200 / .75); }
+</style>
+<div class="fig stack" id="stack"><div id="layers"></div></div>
+<div class="fig" id="voxels"></div><div class="fig" id="trilinear"></div><div class="fig" id="corners"></div><div class="fig" id="ray"></div>
+<div class="fig" id="unet"></div><div class="fig" id="silhouette"></div><div class="fig" id="focus"></div>
+<script>
+// Colors switch between the dark slides and the white report: shapes.html?theme=light
+const light = new URLSearchParams(location.search).get('theme') === 'light'
+const INK = light ? '#191919' : '#E6EDF3', MUTED = light ? '#555555' : '#9AA7B6', TEAL = light ? '#0B9C88' : '#37E0C8', AMBER = light ? '#C77700' : '#F5B14C', PINK = '#E2579A', LINE = light ? '#B8C0CA' : '#3A475A', CARD = light ? '#EEF2F5' : '#151B24'
+const el = (id, w, h, body) => (document.getElementById(id).innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><defs>
+ ${['t', 'm', 'a', 'i'].map((k, i) => `<marker id="${id}-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${[TEAL, MUTED, AMBER, INK][i]}"/></marker>`).join('')}</defs>${body}</svg>`)
+const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" fill="${o.c || INK}" font-size="${o.s || 22}" text-anchor="${o.a || 'middle'}" font-weight="${o.b ? 700 : 400}" font-style="${o.i ? 'italic' : 'normal'}">${s}</text>`
+const P = (pts, fill, stroke, w = 1.5, extra = '') => `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" ${extra}/>`
+const L = (a, b, c, w = 2, extra = '') => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" ${extra}/>`
+const shade = (hex, f) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('')
+
+// 1. slices stacked in space
+for (let i = 0; i < 9; i++) layers.insertAdjacentHTML('beforeend', `<img src="figures/layer_${i}.png" style="transform: translateZ(${(i - 4) * 46}px)">`)
+
+// 2. a block of voxels with one voxel pulled out
+{
+  const iso = (x, y, z, o) => [o[0] + (x - y) * 0.866, o[1] + (x + y) * 0.5 - z]
+  const cube = (x, y, z, s, c, o) => { const p = (a, b, d) => iso(x + a * s, y + b * s, z + d * s, o); const e = light ? '#ffffff' : '#0B0E13'
+    return P([p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)], shade(c, 1.15), e) + P([p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1)], shade(c, 0.85), e) + P([p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1)], shade(c, 0.62), e) }
+  const tumor = (x, y, z) => (x - 4.4) ** 2 + (y - 3.6) ** 2 + (z - 3.6) ** 2 < 5
+  let out = ''; const n = 6, s = 46, o = [330, 300]
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (x === n - 1 || y === n - 1 || z === n - 1) {
+    if (x === 5 && y === 5 && z === 5) continue
+    const v = 95 + ((x * 37 + y * 53 + z * 71) % 60); const g = '#' + [v, v + 6, v + 14].map((q) => q.toString(16).padStart(2, '0')).join('')
+    out += cube(x * s, y * s, z * s, s, tumor(x, y, z) ? '#C8CFD6' : g, o) }
+  out += cube(0, 0, 0, 92, TEAL, [760, 170]) + L([395, 262], [676, 200], TEAL, 2, 'stroke-dasharray="7 6"')
+  out += T(760, 320, 'one voxel', { c: TEAL, b: 1, s: 26 }) + T(760, 350, '1 mm × 1 mm × 1 mm', { c: MUTED, s: 21 })
+  el('voxels', 890, 590, out)
+}
+
+// 3. eight corners around one sample point
+{
+  const o = [250, 470], S = 300, q = (x, y, z) => [o[0] + x * S + y * S * 0.48, o[1] - z * S - y * S * 0.34]
+  let out = ''; const faces = [[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]]]
+  for (const f of faces) out += P(f.map((p) => q(...p)), TEAL, 'none', 0, 'opacity="0.07"')
+  for (const [a, b] of [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 0, 1]], [[0, 0, 1], [1, 0, 1]], [[0, 1, 0], [1, 1, 0]], [[0, 1, 0], [0, 1, 1]], [[1, 1, 0], [1, 1, 1]], [[0, 1, 1], [1, 1, 1]], [[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]], [[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]]]) out += L(q(...a), q(...b), LINE, 3)
+  const p = [0.62, 0.45, 0.55]
+  out += L(q(0, 0, 0), q(p[0], 0, 0), AMBER, 4) + L(q(p[0], 0, 0), q(p[0], p[1], 0), AMBER, 4) + L(q(p[0], p[1], 0), q(...p), AMBER, 4)
+  out += T(q(p[0] / 2, 0, 0)[0], q(0, 0, 0)[1] + 34, 'u', { c: AMBER, i: 1, s: 30 }) + T(q(p[0], p[1] / 2, 0)[0] + 26, q(p[0], p[1] / 2, 0)[1] + 16, 'v', { c: AMBER, i: 1, s: 30 }) + T(q(p[0], p[1], 0.28)[0] + 22, q(p[0], p[1], 0.28)[1], 'w', { c: AMBER, i: 1, s: 30 })
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) for (let z = 0; z < 2; z++) { const c = q(x, y, z); out += `<circle cx="${c[0]}" cy="${c[1]}" r="13" fill="${TEAL}"/>`
+    const side = x ? 1 : -1; out += `<text x="${c[0] + side * 24}" y="${c[1] + (z ? -8 : 26) * (y ? 0.6 : 1)}" fill="${INK}" font-size="25" font-style="italic" text-anchor="${x ? 'start' : 'end'}">V<tspan font-size="18" dy="6">${x}${y}${z}</tspan></text>` }
+  const c = q(...p); out += `<circle cx="${c[0]}" cy="${c[1]}" r="16" fill="${PINK}" stroke="${INK}" stroke-width="2"/>` + T(c[0], c[1] - 28, 'sample point p', { c: PINK, b: 1, s: 24 })
+  el('trilinear', 800, 560, out)
+}
+
+// 3b. the same cube, small and simple
+{
+  const o = [50, 350], S = 270, q = (x, y, z) => [o[0] + x * S + y * S * 0.5, o[1] - z * S - y * S * 0.22]
+  let out = ''
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) out += L(q(0, a, b), q(1, a, b), LINE, 5) + L(q(a, 0, b), q(a, 1, b), LINE, 5) + L(q(a, b, 0), q(a, b, 1), LINE, 5)
+  const c = q(0.6, 0.45, 0.5)
+  for (let i = 0; i < 8; i++) { const k = q(i & 1, (i >> 1) & 1, i >> 2); out += L(k, c, AMBER, 2.5, 'stroke-dasharray="8 7" opacity=".8"') }
+  for (let i = 0; i < 8; i++) { const k = q(i & 1, (i >> 1) & 1, i >> 2); out += `<circle cx="${k[0]}" cy="${k[1]}" r="18" fill="${TEAL}"/>` }
+  out += `<circle cx="${c[0]}" cy="${c[1]}" r="22" fill="${PINK}" stroke="${INK}" stroke-width="3"/>` + T(c[0] + 36, c[1] - 22, 'p', { c: PINK, b: 1, s: 48, a: 'start' })
+  el('corners', 500, 390, out)
+}
+
+// 4. a ray from the eye through one pixel and through the volume
+{
+  let out = ''; const eye = [70, 330]
+  out += `<path d="M40 330 Q70 300 104 330 Q70 360 40 330z" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="73" cy="330" r="10" fill="${INK}"/>` + T(72, 400, 'eye', { c: MUTED, s: 24 })
+  const pl = (u, v) => [230 + u * 110, 190 + v * 250 - u * 60] // screen
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 8; j++) { const hit = i === 3 && j === 5; out += P([pl(i / 6, j / 8), pl((i + 1) / 6, j / 8), pl((i + 1) / 6, (j + 1) / 8), pl(i / 6, (j + 1) / 8)], hit ? PINK : CARD, hit ? PINK : LINE, 1.5) }
+  out += T(285, 490, 'screen', { c: MUTED, s: 24 }) + T(285, 518, 'one ray per pixel', { c: MUTED, s: 20 })
+  const o = [520, 480], S = 330, q = (x, y, z) => [o[0] + x * S + y * S * 0.5, o[1] - z * S * 0.95 - y * S * 0.33]
+  const edge = (a, b, d) => L(q(...a), q(...b), LINE, 3, d ? 'stroke-dasharray="8 7"' : '')
+  out += P([q(0, 0, 0), q(1, 0, 0), q(1, 0, 1), q(0, 0, 1)], TEAL, 'none', 0, 'opacity=".05"') + P([q(1, 0, 0), q(1, 1, 0), q(1, 1, 1), q(1, 0, 1)], TEAL, 'none', 0, 'opacity=".08"') + P([q(0, 0, 1), q(1, 0, 1), q(1, 1, 1), q(0, 1, 1)], TEAL, 'none', 0, 'opacity=".12"')
+  out += edge([0, 0, 0], [0, 1, 0], 1) + edge([0, 1, 0], [1, 1, 0], 1) + edge([0, 1, 0], [0, 1, 1], 1)
+  out += `<defs><radialGradient id="br" cx=".42" cy=".35"><stop offset="0" stop-color="#8f9aa8"/><stop offset="1" stop-color="#3d4756"/></radialGradient></defs><ellipse cx="765" cy="285" rx="170" ry="128" fill="url(#br)" opacity=".75"/><ellipse cx="800" cy="300" rx="62" ry="48" fill="#F47230" opacity=".9"/>`
+  const R = (x) => [x, 330 - (x - 73) * 0.045]
+  out += L([104, R(104)[1]], R(1090), PINK, 3, `marker-end="url(#ray-i)"`)
+  for (let i = 0; i < 12; i++) { const x = 590 + i * 34, inside = (x - 800) ** 2 / 62 ** 2 < 1, brain = Math.abs(x - 765) < 168; out += `<circle cx="${x}" cy="${R(x)[1]}" r="${inside ? 11 : 8}" fill="${inside ? '#ffd9c2' : brain ? '#E6EDF3' : 'none'}" stroke="${inside ? '#7a2f08' : light ? '#333' : '#0B0E13'}" stroke-width="2"/>` }
+  for (const [a, b] of [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 0, 1]], [[0, 0, 1], [1, 0, 1]], [[1, 1, 0], [1, 1, 1]], [[0, 1, 1], [1, 1, 1]], [[1, 0, 0], [1, 1, 0]], [[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]]]) out += edge(a, b)
+  out += T(690, 530, 'volume (3D texture on the graphics card)', { c: MUTED, s: 22 }) + T(1075, 262, 'ray', { c: PINK, b: 1, s: 24 })
+  el('ray', 1130, 560, out)
+}
+
+// 5. our network as blocks: height = image size, depth = number of channels
+{
+  let out = ''; const box = (x, yc, h, d, c) => { const k = h * 0.34, a = [x, yc - h / 2], s = [k * 0.9, -k * 0.6]
+    return P([[a[0], a[1]], [a[0] + d, a[1]], [a[0] + d, a[1] + h], [a[0], a[1] + h]], c, light ? '#fff' : '#0B0E13') + P([[a[0], a[1]], [a[0] + s[0], a[1] + s[1]], [a[0] + d + s[0], a[1] + s[1]], [a[0] + d, a[1]]], shade(c, 1.2), light ? '#fff' : '#0B0E13') + P([[a[0] + d, a[1]], [a[0] + d + s[0], a[1] + s[1]], [a[0] + d + s[0], a[1] + h + s[1]], [a[0] + d, a[1] + h]], shade(c, 0.65), light ? '#fff' : '#0B0E13') }
+  const enc = '#2BA896', dec = '#3F7FD0', ends = '#7C8797', Y = [150, 275, 420, 505], H = [190, 120, 76, 48], D = [22, 38, 58, 86], ch = [24, 48, 96, 192], size = ['160×192×160', '80×96×80', '40×48×40', '20×24×20']
+  const ex = [215, 355, 490], dx = [1010, 860, 725], mid = 598
+  const arrow = (a, b, c, k) => L(a, b, c, 3, `marker-end="url(#unet-${k})"`)
+  for (let i = 0; i < 3; i++) { const a = ex[i] + D[i] + H[i] * 0.31 + 8; out += `<line x1="${a}" y1="${Y[i] - H[i] * 0.12}" x2="${dx[i] - 8}" y2="${Y[i] - H[i] * 0.12}" stroke="${AMBER}" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#unet-a)"/>` }
+  out += T(660, 112, 'shortcut: add, not join (needs less memory)', { c: AMBER, s: 21 })
+  out += box(60, Y[0], H[0], 8, ends) + T(98, 290, 'FLAIR + T1c', { b: 1, s: 21 }) + T(98, 316, '2 channels', { c: MUTED, s: 19 }) + arrow([140, Y[0]], [205, Y[0]], MUTED, 'm')
+  for (let i = 0; i < 3; i++) { out += box(ex[i], Y[i], H[i], D[i], enc) + (i < 2 ? T(ex[i] + D[i] / 2 + 8, Y[i] + H[i] / 2 + 26, `${ch[i]} channels`, { b: 1, s: 20 }) + T(ex[i] + D[i] / 2 + 8, Y[i] + H[i] / 2 + 48, size[i], { c: MUTED, s: 18 }) : T(ex[i] - 12, Y[i] + 22, `${ch[i]} channels`, { b: 1, s: 20, a: 'end' }) + T(ex[i] - 12, Y[i] + 44, size[i], { c: MUTED, s: 18, a: 'end' })) }
+  out += box(mid, Y[3], H[3], D[3], PINK) + T(mid + 50, Y[3] + 52, '192 channels', { b: 1, s: 20 }) + T(mid + 50, Y[3] + 74, size[3], { c: MUTED, s: 18 })
+  out += arrow([268, 190], [350, 252], TEAL, 't') + arrow([408, 312], [484, 402], TEAL, 't') + arrow([556, 446], [594, 484], TEAL, 't')
+  for (let i = 2; i >= 0; i--) out += box(dx[i], Y[i], H[i], D[i], dec) + (i < 2 ? T(dx[i] + D[i] / 2 + 8, Y[i] + H[i] / 2 + 26, `${ch[i]} channels`, { b: 1, s: 20 }) + T(dx[i] + D[i] / 2 + 8, Y[i] + H[i] / 2 + 48, size[i], { c: MUTED, s: 18 }) : T(dx[i] + D[i] + 34, Y[i] + 30, `${ch[i]} channels`, { b: 1, s: 20, a: 'start' }) + T(dx[i] + D[i] + 34, Y[i] + 52, size[i], { c: MUTED, s: 18, a: 'start' }))
+  out += arrow([702, 484], [728, 460], TEAL, 't') + arrow([806, 396], [856, 314], TEAL, 't') + arrow([936, 246], [1004, 196], TEAL, 't')
+  out += arrow([1098, Y[0]], [1158, Y[0]], MUTED, 'm') + box(1172, Y[0], H[0], 10, ends) + T(1208, 290, '3 answers', { b: 1, s: 21 }) + T(1208, 316, 'WT, TC, ET', { c: MUTED, s: 19 })
+  out += `<rect x="60" y="480" width="18" height="18" fill="${enc}"/>` + T(88, 496, 'shrink: see a larger area', { a: 'start', s: 20 }) + `<rect x="60" y="510" width="18" height="18" fill="${PINK}"/>` + T(88, 526, 'middle: what is it?', { a: 'start', s: 20 }) + `<rect x="60" y="540" width="18" height="18" fill="${dec}"/>` + T(88, 556, 'grow back: where exactly?', { a: 'start', s: 20 })
+  el('unet', 1290, 600, out)
+}
+
+// 6. silhouette: seen from the side, the edge of a sphere is where the normal is across the ray
+{
+  const c = [470, 290], r = 175, dim = light ? '#d5dde3' : '#1F2935'
+  let out = `<defs><linearGradient id="sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TEAL}"/><stop offset=".07" stop-color="${TEAL}"/><stop offset=".3" stop-color="${dim}"/><stop offset=".7" stop-color="${dim}"/><stop offset=".93" stop-color="${TEAL}"/><stop offset="1" stop-color="${TEAL}"/></linearGradient><radialGradient id="li" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient></defs>`
+  out += `<circle cx="${c[0]}" cy="${c[1]}" r="${r}" fill="url(#sp)"/><circle cx="${c[0]}" cy="${c[1]}" r="${r}" fill="url(#li)"/>`
+  out += `<path d="M20 290 Q44 266 72 290 Q44 314 20 290z" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="47" cy="290" r="8" fill="${INK}"/>`
+  out += L([84, c[1]], [c[0] - r - 100, c[1]], PINK, 3, 'marker-end="url(#silhouette-p)"').replace('silhouette-p', 'silhouette-i') + L([84, c[1] - r], [c[0] + 150, c[1] - r], PINK, 3, 'marker-end="url(#silhouette-i)"')
+  const normal = (deg, n = 90) => { const a = (deg * Math.PI) / 180, p = [c[0] + r * Math.cos(a), c[1] - r * Math.sin(a)]; return L(p, [c[0] + (r + n) * Math.cos(a), c[1] - (r + n) * Math.sin(a)], AMBER, 4, 'marker-end="url(#silhouette-a)"') + `<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="${AMBER}"/>` }
+  out += normal(90, 80) + normal(180, 80) + normal(135, 70)
+  out += T(86, c[1] - r - 16, 'view ray r', { a: 'start', c: PINK, b: 1, s: 25 }) + T(c[0] + 18, c[1] - r - 62, 'normal n', { a: 'start', c: AMBER, b: 1, s: 25 })
+  out += T(680, 108, 'Edge: n is across r', { a: 'start', s: 25, b: 1, c: TEAL }) + T(680, 138, '|n · r| ≈ 0, so it stays', { a: 'start', s: 23, c: MUTED })
+  out += T(680, 284, 'Middle: n points at the eye', { a: 'start', s: 25, b: 1 }) + T(680, 314, '|n · r| ≈ 1, so it is hidden', { a: 'start', s: 23, c: MUTED })
+  el('silhouette', 980, 490, out)
+}
+
+// 7. focus: fade only what is in front of the tumor
+{
+  let out = `<defs><radialGradient id="fb" cx=".45" cy=".4"><stop offset="0" stop-color="#8f9aa8"/><stop offset="1" stop-color="#4a5566"/></radialGradient><clipPath id="cb"><ellipse cx="620" cy="270" rx="270" ry="205"/></clipPath><radialGradient id="ff"><stop offset="0" stop-color="${AMBER}" stop-opacity=".75"/><stop offset=".45" stop-color="${AMBER}" stop-opacity=".45"/><stop offset="1" stop-color="${AMBER}" stop-opacity="0"/></radialGradient></defs>`
+  out += `<path d="M40 270 Q70 240 104 270 Q70 300 40 270z" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="73" cy="270" r="10" fill="${INK}"/>`
+  out += `<ellipse cx="620" cy="270" rx="270" ry="205" fill="url(#fb)"/>`
+  out += `<g clip-path="url(#cb)"><path d="M73 270 L640 168 L640 372z" fill="${light ? '#ffffff' : '#0B0E13'}" opacity=".82"/></g>`
+  out += `<ellipse cx="620" cy="270" rx="270" ry="205" fill="none" stroke="${LINE}" stroke-width="3"/><circle cx="655" cy="270" r="135" fill="url(#ff)"/><ellipse cx="655" cy="270" rx="66" ry="56" fill="#F47230"/>`
+  for (const y of [160, 215, 270, 325, 380]) out += L([104, 270 + (y - 270) * 0.06], [780, 270 + (y - 270) * 1.35], PINK, 2, 'opacity=".75" stroke-dasharray="9 7"')
+  out += T(655, 278, 'tumor', { b: 1, s: 24, c: '#2b0f02' }) + T(470, 262, 'faded', { s: 23, b: 1 }) + T(805, 178, 'stays', { s: 23, b: 1, c: '#ffffff' }) 
+  out += L([655, 270 + 62], [655, 270 + 133], AMBER, 3, 'marker-end="url(#focus-a)" marker-start="url(#focus-a)"') + T(672, 372, 'R = 12 mm', { a: 'start', s: 21, b: 1, c: '#fff' })
+  out += T(72, 330, 'eye', { c: MUTED, s: 23 })
+  el('focus', 920, 500, out)
+}
+</script>
