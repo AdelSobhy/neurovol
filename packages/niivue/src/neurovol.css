@@ -69,14 +69,13 @@ button { cursor: pointer; }
 .segmented button.active { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 
 .actions { margin-left: auto; display: flex; gap: 8px; }
-.ghost, .primary {
+.primary {
   padding: 7px 14px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--panel);
   transition: border-color 0.15s, background 0.15s;
 }
-.ghost:hover { border-color: var(--accent); }
 .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .primary:hover { background: #5ce9d6; }
 

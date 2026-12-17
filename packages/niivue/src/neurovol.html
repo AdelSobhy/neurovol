@@ -27,18 +27,11 @@
         <button data-view="sagittal">Sagittal</button>
       </nav>
       <div class="actions">
-        <button id="openBtn" class="ghost">Open scan…</button>
         <button id="shotBtn" class="primary">Save PNG</button>
       </div>
     </header>
 
     <aside class="panel">
-      <section>
-        <h2>Scan</h2>
-        <div class="scan-list" id="scanList"></div>
-        <p class="hint">Or drop a NIfTI / MGZ / NRRD file onto the view.</p>
-      </section>
-
       <section>
         <h2>Tumor finder</h2>
         <div class="scan-list" id="tumorPatients"></div>
@@ -138,16 +131,8 @@
     </footer>
 
     <script type="module">
-      import { Niivue, NVImage, SHOW_RENDER } from './niivue/index.ts'
+      import { Niivue, SHOW_RENDER } from './niivue/index.ts'
       import { setupTumorPanel } from './neurovol/tumorPanel.ts'
-
-      const SCANS = [
-        { name: 'MNI152 T1', detail: 'Template · 1 mm', url: '../demos/images/mni152.nii.gz' },
-        { name: 'MNI152 2009', detail: 'Template · high-res', url: '../demos/images/MNI152_2009_template.nii.gz' },
-        { name: 'FreeSurfer brain', detail: 'Skull-stripped T1', url: '../demos/images/fs/brainmask.mgz' },
-        { name: 'FLAIR', detail: 'Clinical FLAIR', url: '../demos/images/FLAIR.nii.gz' },
-        { name: 'avg152 T1', detail: 'Low-res average', url: '../demos/images/avg152T1_RL_nifti.nii.gz' },
-      ]
 
       const PRESETS = {
         boundaries: { colormap: 'gray', grad: 0.9, sil: 0.3, illum: 0.8, opacity: 1 },
@@ -165,6 +150,7 @@
         show3Dcrosshair: false,
         isOrientCube: true,
         gradientOpacity: 0.7,
+        dragAndDropEnabled: false, // the app only opens patients, see the tumor finder
         onLocationChange: (d) => ($('voxelInfo').textContent = d.string),
       })
       await nv.attachToCanvas($('gl1'))
@@ -175,7 +161,6 @@
       // ---- loading scans -------------------------------------------------
       nv.onImageLoaded = (vol) => {
         if (vol !== nv.volumes[0]) return // an overlay, such as the tumor
-        tumorPanel.baseChanged(vol)
         $('loading').hidden = true
         const [, x, y, z] = vol.hdr.dims
         const [, sx, sy, sz] = vol.hdr.pixDims
@@ -189,14 +174,9 @@
         applyAll()
       }
 
-      let request = 0 // raised for every new choice: if scans load slowly, the last click wins
-      function selectScan(btn) {
-        request++
-        document.querySelectorAll('.scan').forEach((b) => b.classList.toggle('active', b === btn))
-      }
-      const tumorPanel = setupTumorPanel(nv, {
+      setupTumorPanel(nv, {
         setLoading: (on) => ($('loading').hidden = !on),
-        select: selectScan,
+        select: (btn) => document.querySelectorAll('.scan').forEach((b) => b.classList.toggle('active', b === btn)),
         onFound: () => {
           // a solid brain without a cut: the focus opens its own window on the tumor
           $('clipOn').checked = false
@@ -209,36 +189,7 @@
         },
       })
 
-      async function loadScan(url, btn) {
-        selectScan(btn)
-        const mine = request
-        $('loading').hidden = false
-        const vol = await NVImage.loadFromUrl({ url, trustCalMinMax: nv.opts.trustCalMinMax })
-        if (mine !== request) return
-        for (const old of [...nv.volumes].reverse()) nv.removeVolume(old)
-        nv.addVolume(vol)
-      }
-
-      SCANS.forEach((s, i) => {
-        const b = document.createElement('button')
-        b.className = 'scan'
-        b.innerHTML = `<strong>${s.name}</strong><small>${s.detail}</small>`
-        b.onclick = () => loadScan(s.url, b)
-        $('scanList').appendChild(b)
-        if (i === 0) loadScan(s.url, b)
-      })
-
-      $('openBtn').onclick = () => {
-        const input = Object.assign(document.createElement('input'), { type: 'file' })
-        input.onchange = async () => {
-          if (!input.files.length) return
-          selectScan(null)
-          $('loading').hidden = false
-          for (const vol of [...nv.volumes].reverse()) nv.removeVolume(vol)
-          await nv.loadFromFile(input.files[0])
-        }
-        input.click()
-      }
+      $('tumorPatients').firstElementChild.click() // start with the first patient
       $('shotBtn').onclick = () => nv.saveScene('neurovol.png')
 
       // ---- view mode -----------------------------------------------------

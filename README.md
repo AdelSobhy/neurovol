@@ -2,7 +2,7 @@
 
 Interactive brain MRI volume rendering in the browser.
 
-NeuroVol is our course project for **Volume Rendering (Medical / Scientific Visualization)**. It loads a brain scan (NIfTI, MGZ, NRRD and more), renders it in 3D with GPU ray casting, and lets you adjust the transfer function live: intensity window, colormap, opacity, gradient opacity, silhouette, illumination and a clip plane.
+NeuroVol is our course project for **Volume Rendering (Medical / Scientific Visualization)**. It opens the MRI scans of a brain tumor patient, finds the tumor, renders the brain in 3D with GPU ray casting, and lets you adjust the transfer function live: intensity window, colormap, opacity, gradient opacity, silhouette, illumination and a clip plane.
 
 ## Run it
 
@@ -17,7 +17,7 @@ Then open http://localhost:5173/ (it redirects to `src/neurovol.html`).
 
 ## Tumor finder
 
-Pick a patient in the **Tumor finder** section (or open your own FLAIR and T1c scans) and press **Find tumor**. A small 3D U-Net that we trained marks the swelling, the tumor core and the enhancing tumor, and shows their volumes. It runs in the browser, so scans never leave the computer.
+The app starts with Patient A. Pick a patient in the **Tumor finder** section (or open the FLAIR and T1c scans of your own patient) and press **Find tumor**. A small 3D U-Net that we trained marks the swelling, the tumor core and the enhancing tumor, and shows their volumes. It runs in the browser, so scans never leave the computer.
 
 The **Focus on tumor** slider fades the tissue in front of the tumor. This happens inside the ray caster, for every ray, so the opening follows the view while you rotate the brain.
 
@@ -33,6 +33,7 @@ How we trained and tested the model: `ml/01_before_training.ipynb` and `ml/02_tr
 - `packages/niivue/demos/images/`: bundled sample scans
 - `packages/niivue/demos/models/`: the trained tumor model
 - `ml/`: data preparation, training, evaluation and notebooks
+- `deliverables/`: the presentation and the report, with the scripts that build them
 
 ## Credits and license
 

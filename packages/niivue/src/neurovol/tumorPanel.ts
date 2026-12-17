@@ -55,7 +55,7 @@ function checkPair({ flair, t1c }: Patient): void {
     }
 }
 
-export function setupTumorPanel(nv: Niivue, hooks: TumorPanelHooks): { baseChanged: (volume: NVImage) => void } {
+export function setupTumorPanel(nv: Niivue, hooks: TumorPanelHooks): void {
     const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
     const findButton = $<HTMLButtonElement>('tumorFind')
     const status = $('tumorStatus')
@@ -273,13 +273,4 @@ export function setupTumorPanel(nv: Niivue, hooks: TumorPanelHooks): { baseChang
     focus.oninput = applyFocus
     findButton.onclick = find
     forget()
-
-    return {
-        /** Call this for every new background volume: results of the previous patient must not stay on screen. */
-        baseChanged: (volume: NVImage): void => {
-            if (volume !== patient?.flair) {
-                forget()
-            }
-        }
-    }
 }
