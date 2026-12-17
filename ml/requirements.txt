@@ -1,0 +1,18 @@
+# python -m venv .venv
+# .venv/Scripts/python -m pip install -r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu132
+torch==2.16.0+cu132
+# MONAI 1.6.2 uses torch.jit.interface, which torch 2.16 removed. Before "import monai" run:
+#   if not hasattr(torch.jit, "interface"): torch.jit.interface = lambda c: c
+monai==1.6.2
+nibabel
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+# data analysis and notebook
+scipy
+pandas
+matplotlib
+jinja2
+jupyterlab
+einops

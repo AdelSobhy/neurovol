@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NeuroVol · trained model check</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; background: #0b0e13; color: #e6edf3; max-width: 860px; margin: 40px auto; padding: 0 20px; }
+      pre { background: #151b24; padding: 16px; border-radius: 8px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Trained model on real test brains</h1>
+    <p>Runs <code>trained.html?model=ours&amp;threads=8</code> on 5 test brains and compares with the expert and with Python.</p>
+    <pre id="log">Running…</pre>
+    <script type="module">
+      import * as ort from './node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs'
+      ort.env.wasm.wasmPaths = new URL('./node_modules/onnxruntime-web/dist/', location.href).href
+
+      const query = new URLSearchParams(location.search)
+      const model = query.get('model') ?? 'ours'
+      ort.env.wasm.numThreads = Number(query.get('threads') ?? 8)
+      const bytes = async (file) => (await fetch(`trained/${file}`)).arrayBuffer()
+      const dims = [160, 192, 160]
+      const voxels = dims[0] * dims[1] * dims[2]
+      const result = { model, threads: ort.env.wasm.numThreads, rows: [] }
+      try {
+        const session = await ort.InferenceSession.create(`trained/${model}.onnx`, { executionProviders: ['wasm'] })
+        for (const name of await (await fetch('trained/cases.json')).json()) {
+          const image = new Float32Array(await bytes(`${name}_image.bin`))
+          const label = new Uint8Array(await bytes(`${name}_label.bin`))
+          const python = new Uint8Array(await bytes(`${name}_${model}.bin`))
+          const start = performance.now()
+          const { logits } = await session.run({ image: new ort.Tensor('float32', image, [1, 2, ...dims]) })
+          const row = { case: name, seconds: (performance.now() - start) / 1000, differentVoxels: 0 }
+          const both = [0, 0, 0], found = [0, 0, 0], truth = [0, 0, 0]
+          for (let v = 0; v < voxels; v++) {
+            let mask = 0
+            for (let r = 0; r < 3; r++) {
+              const f = logits.data[r * voxels + v] > 0
+              const t = label[v] > r
+              if (f) { mask |= 1 << r; found[r]++ }
+              if (t) truth[r]++
+              if (f && t) both[r]++
+            }
+            if (mask !== python[v]) row.differentVoxels++
+          }
+          row.dice = both.map((b, r) => (found[r] + truth[r] ? (2 * b) / (found[r] + truth[r]) : 1))
+          logits.dispose()
+          result.rows.push(row)
+        }
+      } catch (e) {
+        result.error = String(e?.message ?? e).slice(0, 300)
+      }
+      document.getElementById('log').textContent = JSON.stringify(result, null, 2)
+      window.result = result
+    </script>
+  </body>
+</html>

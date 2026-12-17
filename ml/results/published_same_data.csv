@@ -1,0 +1,11 @@
+model,year,type,params_m,WT,TC,ET,source
+SETR (MLA),2021,Transformer,,69.8,66.5,55.4,"UNETR paper, Table 2"
+TransUNet,2021,CNN + Transformer,96.07,70.6,68.4,54.2,"UNETR paper, Table 2"
+CoTr,2021,CNN + Transformer,46.51,74.6,74.8,55.7,"UNETR paper, Table 2"
+U-Net (basic training),2015,CNN,,76.6,66.5,56.1,"UNETR paper, Table 2"
+Attention U-Net,2018,CNN,,76.7,68.3,54.3,"UNETR paper, Table 2"
+TransBTS,2021,CNN + Transformer,,77.9,73.5,57.4,"UNETR paper, Table 2"
+UNETR,2022,Transformer,92.49,78.9,76.1,58.5,"UNETR paper, Table 2"
+SegFormer3D,2024,Transformer,4.5,89.9,82.2,74.2,"SegFormer3D paper, Table 2"
+nnFormer,2021,Transformer,150.5,91.3,86.0,81.8,"nnFormer paper, Table II"
+nnU-Net,2021,CNN,,92.0,85.4,81.0,"nnFormer paper, nnU-Net comparison table"

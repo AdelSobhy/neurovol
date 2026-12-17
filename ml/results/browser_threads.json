@@ -1,0 +1,5 @@
+{
+  "note": "seconds per 128x128x128 block in Chrome on an i9-11900K, median of 3 runs",
+  "threads": [1, 4, 8],
+  "seconds": {"Ours (small)": [8.4, 3.1, 2.3], "Ours (medium)": [15.6, 6.1, 4.0], "SegResNet": [12.3, 4.8, 3.1]}
+}

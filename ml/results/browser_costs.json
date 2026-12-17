@@ -1,0 +1,69 @@
+[
+  {
+    "model": "ours__small",
+    "threads": 4,
+    "loadMs": 712,
+    "runMs": [
+      2733,
+      2580,
+      2722
+    ]
+  },
+  {
+    "model": "ours__medium",
+    "threads": 4,
+    "loadMs": 514,
+    "runMs": [
+      4956,
+      4941,
+      4928
+    ]
+  },
+  {
+    "model": "segresnet",
+    "threads": 4,
+    "loadMs": 689,
+    "runMs": [
+      4143,
+      3997,
+      4152
+    ]
+  },
+  {
+    "model": "attention_u_net",
+    "threads": 4,
+    "loadMs": 728,
+    "runMs": [
+      8630,
+      7774,
+      7681
+    ]
+  },
+  {
+    "model": "nnu_net__layout",
+    "threads": 4,
+    "loadMs": 810,
+    "runMs": [
+      9892,
+      9851,
+      10014
+    ]
+  },
+  {
+    "model": "unetr",
+    "threads": 4,
+    "loadMs": 1782,
+    "runMs": [
+      4721,
+      4478,
+      4426
+    ]
+  },
+  {
+    "model": "swin_unetr",
+    "threads": 4,
+    "loadMs": 3086,
+    "runMs": [],
+    "error": "failed to call OrtRun(). ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc"
+  }
+]

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NeuroVol · browser model test</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; background: #0b0e13; color: #e6edf3; max-width: 860px; margin: 40px auto; padding: 0 20px; }
+      button { font: inherit; padding: 8px 16px; border: 0; border-radius: 8px; background: #37e0c8; color: #0b0e13; cursor: pointer; }
+      button:disabled { opacity: 0.5; }
+      pre { background: #151b24; padding: 16px; border-radius: 8px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Browser model test</h1>
+    <p>Runs an <strong>untrained</strong> 3D U-Net to measure speed and check the numbers against Python. It does not detect anything yet.</p>
+    <button id="run">Run test</button>
+    <pre id="log"></pre>
+    <script type="module">
+      import * as ort from './node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs'
+      ort.env.wasm.wasmPaths = new URL('./node_modules/onnxruntime-web/dist/', location.href).href
+
+      const log = (line) => (document.getElementById('log').textContent += line + '\n')
+      const load = async (file) => new Float32Array(await (await fetch(file)).arrayBuffer())
+      const query = new URLSearchParams(location.search)
+      ort.env.wasm.numThreads = Number(query.get('threads') ?? 4) // 4 is the library's default maximum
+
+      async function testModel(name, ep, info, dims) {
+        const result = { name, ep, dims }
+        try {
+          let t = performance.now()
+          const session = await ort.InferenceSession.create(`./${name}.onnx`, { executionProviders: [ep] })
+          result.loadMs = Math.round(performance.now() - t)
+
+          // 1. Are the numbers the same as in Python?
+          const c = info.checkSize
+          const check = new ort.Tensor('float32', await load('check_input.bin'), [1, 2, c, c, c])
+          const expected = await load(`${name}_check_output.bin`)
+          const got = await (await session.run({ image: check })).logits.getData()
+          let maxDiff = 0
+          let flips = 0
+          for (let i = 0; i < expected.length; i++) {
+            maxDiff = Math.max(maxDiff, Math.abs(expected[i] - got[i]))
+            if (expected[i] > 0 !== got[i] > 0) flips++
+            if (Number.isNaN(got[i])) maxDiff = NaN
+          }
+          result.maxDiff = maxDiff
+          result.flippedVoxels = flips / expected.length
+
+          // 2. How long does one full-size block take? (first run includes shader compilation)
+          const data = new Float32Array(2 * dims[0] * dims[1] * dims[2]).map(() => Math.random() * 2 - 1)
+          result.patchMs = []
+          for (let i = 0; i < (ep === 'wasm' ? 1 : 4); i++) {
+            t = performance.now()
+            const out = await session.run({ image: new ort.Tensor('float32', data, [1, 2, ...dims]) })
+            await out.logits.getData()
+            out.logits.dispose()
+            result.patchMs.push(Math.round(performance.now() - t))
+          }
+          await session.release()
+        } catch (e) {
+          result.error = String(e.message ?? e).slice(0, 600)
+        }
+        return result
+      }
+
+      async function run() {
+        document.getElementById('run').disabled = true
+        const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
+        const a = adapter?.info
+        log(`WebGPU: ${adapter ? `${a.vendor} ${a.architecture} ${a.description}` : 'not available'}`)
+        if (adapter) log(`Max GPU buffer: ${Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20)} MB, fp16: ${adapter.features.has('shader-f16')}`)
+        const info = await (await fetch('info.json')).json()
+        const eps = (query.get('ep') ?? 'webgpu').split(',')
+        const names = query.get('models')?.split(',') ?? info.models.map((m) => m.name)
+        // ?dims=160,192,144 tests another block size (multiples of 8)
+        const dims = query.get('dims')?.split(',').map(Number) ?? [info.size, info.size, info.size]
+        const results = []
+        for (const ep of eps) {
+          for (const name of names) {
+            const r = await testModel(name, ep, info, dims)
+            results.push(r)
+            log(`\n${name} on ${ep}: ` + (r.error ? `FAILED: ${r.error}` : `load ${r.loadMs} ms, ${dims.join('×')} block ${r.patchMs.join(' / ')} ms, max difference from Python ${r.maxDiff.toExponential(1)}, changed voxels ${(r.flippedVoxels * 100).toFixed(4)}%`))
+          }
+        }
+        log('\nDone.')
+        window.results = results
+      }
+      document.getElementById('run').onclick = run
+      if (query.has('auto')) run()
+    </script>
+  </body>
+</html>

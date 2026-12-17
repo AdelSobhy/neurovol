@@ -1,0 +1,17 @@
+{
+  "scans": 484,
+  "patients": 293,
+  "patients_with_several_scans": 125,
+  "most_scans_of_one_patient": 10,
+  "leak_with_random_split": 0.560625,
+  "split_scans": {
+    "train": 392,
+    "val": 49,
+    "test": 43
+  },
+  "split_patients": {
+    "train": 230,
+    "val": 32,
+    "test": 31
+  }
+}

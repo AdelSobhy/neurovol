@@ -1,0 +1,84 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "vram_gb": 7.99951171875,
+  "size": 128,
+  "rows": [
+    {
+      "model": "Ours (small)",
+      "type": "CNN",
+      "params_m": 1.191987,
+      "onnx": "ours__small",
+      "onnx_mb": 4.777685,
+      "gflops": 86.704652288,
+      "gpu_s": 0.04568169999947713,
+      "train_gb": 1.1551275253295898,
+      "fits_gpu": true
+    },
+    {
+      "model": "Ours (medium)",
+      "type": "CNN",
+      "params_m": 2.680203,
+      "onnx": "ours__medium",
+      "onnx_mb": 10.728699,
+      "gflops": 193.600684032,
+      "gpu_s": 0.0763119999992341,
+      "train_gb": 1.7111072540283203,
+      "fits_gpu": true
+    },
+    {
+      "model": "SegResNet",
+      "type": "CNN",
+      "params_m": 4.701363,
+      "onnx": "segresnet",
+      "onnx_mb": 18.860581,
+      "gflops": 146.196660224,
+      "gpu_s": 0.07381729999997333,
+      "train_gb": 2.5512051582336426,
+      "fits_gpu": true
+    },
+    {
+      "model": "Attention U-Net",
+      "type": "CNN",
+      "params_m": 16.658435,
+      "onnx": "attention_u_net",
+      "onnx_mb": 66.653588,
+      "gflops": 388.460183552,
+      "gpu_s": 0.09392160000061267,
+      "train_gb": 2.602524757385254,
+      "fits_gpu": true
+    },
+    {
+      "model": "nnU-Net (layout)",
+      "type": "CNN",
+      "params_m": 31.190307,
+      "onnx": "nnu_net__layout",
+      "onnx_mb": 124.768153,
+      "gflops": 479.110627328,
+      "gpu_s": 0.09189879999939876,
+      "train_gb": 2.3871846199035645,
+      "fits_gpu": true
+    },
+    {
+      "model": "UNETR",
+      "type": "Transformer",
+      "params_m": 96.175795,
+      "onnx": "unetr",
+      "onnx_mb": 384.592208,
+      "gflops": 178.543132672,
+      "gpu_s": 0.0783491000001959,
+      "train_gb": 2.2430825233459473,
+      "fits_gpu": true
+    },
+    {
+      "model": "Swin UNETR",
+      "type": "Transformer",
+      "params_m": 62.188485,
+      "onnx": "swin_unetr",
+      "onnx_mb": 253.119144,
+      "gflops": 765.80501568,
+      "gpu_s": 0.42491140000038286,
+      "train_gb": 10.833345413208008,
+      "fits_gpu": false
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+model,type,toolkit,dice,vram_gb,train_hours
+MedNeXt L k5,CNN,nnU-Net,91.50,18.0,233
+MedNeXt L k3,CNN,nnU-Net,91.35,17.3,68
+nnU-Net ResEnc M,CNN,nnU-Net,91.26,9.1,12
+STU-Net L,CNN,nnU-Net,91.26,26.5,51
+No-Mamba Base,CNN,nnU-Net,91.26,12.0,24
+U-Mamba Bot,Mamba,nnU-Net,91.26,12.4,24
+nnU-Net (original),CNN,nnU-Net,91.24,7.7,9
+nnU-Net ResEnc XL,CNN,nnU-Net,91.18,36.6,66
+nnU-Net ResEnc L,CNN,nnU-Net,91.13,22.7,35
+U-Mamba Enc,Mamba,nnU-Net,90.91,24.9,47
+STU-Net B,CNN,nnU-Net,90.85,8.8,15
+SegResNet (Auto3DSeg),CNN,Auto3DSeg,90.79,20.0,22
+SwinUNETR V2,Transformer,nnU-Net,90.74,13.4,15
+CoTr,Transformer,nnU-Net,90.73,8.2,18
+Swin UNETR,Transformer,nnU-Net,90.68,13.1,15
+STU-Net S,CNN,nnU-Net,90.55,5.2,10
+nnFormer,Transformer,nnU-Net,90.22,5.7,8
+Swin UNETR (Auto3DSeg),Transformer,Auto3DSeg,89.90,34.5,9
+DiNTS (Auto3DSeg),CNN,Auto3DSeg,87.75,29.2,16

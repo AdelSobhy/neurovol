@@ -1,0 +1,12 @@
+{
+  "browser": "Chrome, ONNX Runtime Web 1.31.1",
+  "machine": "Intel i9-11900K, NVIDIA RTX 3060 8 GB",
+  "block": [160, 192, 160],
+  "cpu_threads": 8,
+  "note": "The large model crashed the graphics driver on a 144x176x144 block, so it was not tried on a bigger one.",
+  "rows": [
+    {"model": "Small", "channels": [16, 32, 64, 128], "params_m": 1.19, "file_mb": 4.8, "gpu_s": 3.8, "cpu_s": 4.3, "changed_voxels_gpu_pct": 0.0001, "changed_voxels_cpu_pct": 0.0003},
+    {"model": "Medium", "channels": [24, 48, 96, 192], "params_m": 2.68, "file_mb": 10.7, "gpu_s": 11.9, "cpu_s": 7.6, "changed_voxels_gpu_pct": 0.0001, "changed_voxels_cpu_pct": 0.0017},
+    {"model": "Large", "channels": [32, 64, 128, 256], "params_m": 4.76, "file_mb": 19.1, "gpu_s": null, "cpu_s": 13.0, "changed_voxels_gpu_pct": 0.0001, "changed_voxels_cpu_pct": 0.0006}
+  ]
+}

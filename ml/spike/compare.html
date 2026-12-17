@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>NeuroVol · model comparison in the browser</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; background: #0b0e13; color: #e6edf3; max-width: 860px; margin: 40px auto; padding: 0 20px; }
+      pre { background: #151b24; padding: 16px; border-radius: 8px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Model comparison in the browser</h1>
+    <p>Runs one model from <code>compare/</code> on the processor: <code>compare.html?model=segresnet&amp;threads=8</code>. Weights are untrained, so only the time matters.</p>
+    <pre id="log">Running…</pre>
+    <script type="module">
+      import * as ort from './node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs'
+      ort.env.wasm.wasmPaths = new URL('./node_modules/onnxruntime-web/dist/', location.href).href
+
+      const query = new URLSearchParams(location.search)
+      const model = query.get('model') ?? 'ours__medium'
+      ort.env.wasm.numThreads = Number(query.get('threads') ?? 4) // 4 is the library's default maximum
+      const result = { model }
+      try {
+        let t = performance.now()
+        const session = await ort.InferenceSession.create(`compare/${model}.onnx`, { executionProviders: ['wasm'] })
+        result.loadMs = Math.round(performance.now() - t)
+        const data = new Float32Array(2 * 128 ** 3).map(() => Math.random() * 2 - 1)
+        result.runMs = []
+        for (let i = 0; i < 3; i++) {
+          t = performance.now()
+          await session.run({ image: new ort.Tensor('float32', data, [1, 2, 128, 128, 128]) })
+          result.runMs.push(Math.round(performance.now() - t))
+        }
+      } catch (e) {
+        result.error = String(e?.message ?? e).slice(0, 300)
+      }
+      result.threads = ort.env.wasm.numThreads
+      document.getElementById('log').textContent = JSON.stringify(result, null, 2)
+      window.result = result
+    </script>
+  </body>
+</html>
