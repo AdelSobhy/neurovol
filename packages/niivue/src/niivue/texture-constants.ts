@@ -19,5 +19,6 @@ export const TEXTURE_CONSTANTS = {
     TEXTURE12_GC_STRENGTH0: 33996,
     TEXTURE13_GC_STRENGTH1: 33997,
     TEXTURE14_GC_LABEL0: 33998,
-    TEXTURE15_GC_LABEL1: 33999
+    TEXTURE15_GC_LABEL1: 33999,
+    TEXTURE15_FOCUS: 33999 // bound again for every 3D drawing, so it can share a unit with grow cut
 } as const

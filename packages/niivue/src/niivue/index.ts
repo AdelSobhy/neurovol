@@ -20,6 +20,7 @@ import * as MeshManager from '@/niivue/data/MeshManager'
 import * as ConnectomeManager from '@/niivue/data/ConnectomeManager'
 import * as FileLoader from '@/niivue/data/FileLoader'
 import * as SliceRenderer from '@/niivue/rendering/SliceRenderer'
+import { createFocusField } from '@/niivue/rendering/FocusField'
 import * as VolumeRenderer from '@/niivue/rendering/VolumeRenderer'
 import * as MeshRenderer from '@/niivue/rendering/MeshRenderer'
 import * as SceneRenderer from '@/niivue/rendering/SceneRenderer'
@@ -201,6 +202,10 @@ export class Niivue extends EventTarget {
     useCustomGradientTexture = false // flag to indicate if a custom gradient texture is used
     renderGradientValues = false
     drawTexture: WebGLTexture | null = null // the GPU memory storage of the drawing
+    focusTexture: WebGLTexture | null = null // closeness to the focus volume, see setFocusVolume()
+    focusBack: NVImage | null = null // the background volume that focusTexture was made for
+    focusAmount = 0.0
+    overlayLighting = 0.0
     drawSmoothedTexture: WebGLTexture | null = null // the GPU memory storage of the smoothed drawing
     paqdTexture: WebGLTexture | null = null // the GPU memory storage of the probabilistic atlas
     drawUndoBitmaps: Uint8Array[] = [] // array of drawBitmaps for undo
@@ -4658,6 +4663,59 @@ if (perm[0] === 1 && perm[1] === 2 && perm[2] === 3) {
         if (this.gradientTextureAmount > 0.0) {
             this.refreshLayers(this.volumes[0], 0)
         }
+        this.drawScene()
+    }
+
+    /**
+     * Choose a target region that should stay visible in 3D renderings, for example a tumor.
+     * For every ray, background tissue in front of the target is faded by the amount set with {@link setFocusAmount}.
+     * Because this is done per ray, the opening follows the camera while tissue around and behind the target remains.
+     * @param mask - volume with the same grid as the background volume, where non-zero voxels are the target. Null removes the focus.
+     * @param radius - the opening fades out over this distance in mm around the target
+     * @example
+     * niivue.setFocusVolume(niivue.volumes[1])
+     * niivue.setFocusAmount(0.9)
+     */
+    setFocusVolume(mask: NVImage | null, radius = 12): void {
+        if (this.focusTexture) {
+            this.gl.deleteTexture(this.focusTexture)
+        }
+        this.focusTexture = null
+        this.focusBack = null
+        if (mask && this.back) {
+            const dims = this.back.dimsRAS!
+            if ([1, 2, 3].some((i) => mask.dimsRAS![i] !== dims[i])) {
+                throw new Error('the focus volume must have the same dimensions as the background volume')
+            }
+            const field = createFocusField(mask.img2RAS(), dims.slice(1, 4), this.back.pixDimsRAS!.slice(1, 4), radius)
+            if (field) {
+                const gl = this.gl
+                this.focusTexture = glUtils.r8TexLinear(gl, null, TEXTURE_CONSTANTS.TEXTURE15_FOCUS, dims)
+                gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, dims[1], dims[2], dims[3], gl.RED, gl.UNSIGNED_BYTE, field)
+                this.focusBack = this.back
+            }
+        }
+        this.drawScene()
+    }
+
+    /**
+     * Set how strongly tissue in front of the focus volume is faded in 3D renderings.
+     * @param amount - from 0 (normal rendering) to 1 (tissue in front of the target is invisible)
+     * @example niivue.setFocusAmount(0.9)
+     * @see {@link setFocusVolume}
+     */
+    setFocusAmount(amount: number): void {
+        this.focusAmount = Math.min(Math.max(amount, 0), 1)
+        this.drawScene()
+    }
+
+    /**
+     * Shade the surfaces of overlay volumes in 3D renderings, so that regions look solid instead of flat.
+     * @param amount - from 0 (flat colors, default) to 1
+     * @example niivue.setOverlayLighting(1)
+     */
+    setOverlayLighting(amount: number): void {
+        this.overlayLighting = Math.min(Math.max(amount, 0), 1)
         this.drawScene()
     }
 
@@ -10347,7 +10405,10 @@ if (perm[0] === 1 && perm[1] === 2 && perm[2] === 3) {
             clipPlaneDepthAziElevs: this.scene.clipPlaneDepthAziElevs,
             isClipPlanesCutaway: this.opts.isClipPlanesCutaway,
             isClipAllVolumes: this.opts.isClipAllVolumes,
-            obliqueRAS: this.back?.obliqueRAS
+            obliqueRAS: this.back?.obliqueRAS,
+            focusTexture: this.focusBack === this.back ? this.focusTexture : null,
+            focusAmount: this.focusAmount,
+            overlayLighting: this.overlayLighting
         })
     }
 

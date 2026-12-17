@@ -449,6 +449,9 @@ export interface DrawImage3DParams {
     isClipPlanesCutaway: boolean
     isClipAllVolumes: boolean
     obliqueRAS?: mat4 | null
+    focusTexture: WebGLTexture | null
+    focusAmount: number
+    overlayLighting: number
 }
 
 /**
@@ -481,7 +484,10 @@ export function drawImage3D(params: DrawImage3DParams): void {
         clipPlaneDepthAziElevs,
         isClipPlanesCutaway,
         isClipAllVolumes,
-        obliqueRAS
+        obliqueRAS,
+        focusTexture,
+        focusAmount,
+        overlayLighting
     } = params
 
     if (volumesLength === 0) {
@@ -524,6 +530,14 @@ export function drawImage3D(params: DrawImage3DParams): void {
             gl.uniform2f(shader.uniforms.renderDrawAmbientOcclusionXY, renderDrawAmbientOcclusion, 0.0)
             gl.uniform1f(shader.uniforms.smoothDrawing, 0.0)
         }
+        if (focusTexture) {
+            gl.activeTexture(gl.TEXTURE15) // shared with grow cut, which binds its own texture
+            gl.bindTexture(gl.TEXTURE_3D, focusTexture)
+        }
+        // without a focus volume, point the sampler at the background volume (it is not read)
+        gl.uniform1i(shader.uniforms.focus, focusTexture ? 15 : 0)
+        gl.uniform1f(shader.uniforms.focusAmount, focusTexture ? focusAmount : 0.0)
+        gl.uniform1f(shader.uniforms.overlayLighting, overlayLighting)
         gl.uniform4fv(shader.uniforms.paqdUniforms, paqdUniforms)
         gl.uniformMatrix4fv(shader.uniforms.mvpMtx, false, mvpMatrix)
         gl.uniformMatrix4fv(shader.uniforms.matRAS, false, matRAS)

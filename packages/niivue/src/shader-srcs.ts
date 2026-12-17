@@ -19,7 +19,8 @@ const kDrawFunc = `
 }`
 
 const kRenderFunc =
-    `vec3 GetBackPosition(vec3 startPositionTex) {
+    `float focusFade = 0.0; // how strongly this ray hides tissue in front of the focus target
+vec3 GetBackPosition(vec3 startPositionTex) {
 	vec3 startPosition = startPositionTex * volScale;
 	vec3 invR = 1.0 / rayDir;
 	vec3 tbot = invR * (vec3(0.0)-startPosition);
@@ -181,6 +182,23 @@ const kRenderInit = `void main() {
 		samplePos += deltaDir * ran; //jitter ray
 	vec2 overlaySampleRange = isClipAllVolumes ? sampleRange : vec2(0.0, len);
 	bool overlayIsClipCutaway = isClipAllVolumes && isClipCutaway;
+	// importance-driven focus: find where this ray comes closest to the target, tissue before that depth is faded
+	float focusDepth = -1.0;
+	if (focusAmount > 0.0) {
+		float nearest = 0.0;
+		vec4 focusPos = vec4(start.xyz, 0.0);
+		while (focusPos.a <= len) {
+			float near = texture(focus, focusPos.xyz).r;
+			if (near > nearest) {
+				nearest = near;
+				focusDepth = focusPos.a;
+				if (nearest > 0.999)
+					break;
+			}
+			focusPos += deltaDir;
+		}
+		focusFade = focusAmount * smoothstep(0.0, 1.0, nearest);
+	}
 `
 
 const kRenderTail = `
@@ -412,6 +430,23 @@ const kRenderTail = `
 			if (overFirstHit.a > len)
 				overFirstHit = samplePos;
 			colorSample.a *= renderOverlayBlend;
+			if (overlayLighting > 0.0) {
+				// shade region surfaces: the overlay opacity changes fastest across a surface
+				vec3 e = 1.5 / texVox;
+				vec3 c = samplePos.xyz;
+				vec3 g = vec3(
+					texture(overlay, c + vec3(e.x, 0.0, 0.0)).a - texture(overlay, c - vec3(e.x, 0.0, 0.0)).a,
+					texture(overlay, c + vec3(0.0, e.y, 0.0)).a - texture(overlay, c - vec3(0.0, e.y, 0.0)).a,
+					texture(overlay, c + vec3(0.0, 0.0, e.z)).a - texture(overlay, c - vec3(0.0, 0.0, e.z)).a);
+				float steepness = length(g);
+				// surfaces stay visible, the inside is see-through, so regions inside other regions can be seen
+				colorSample.a *= mix(1.0, clamp(0.08 + 1.5 * steepness, 0.0, 1.0), overlayLighting);
+				if (steepness > 0.01) {
+					float facing = abs(dot(g / steepness, normalize(rayDir)));
+					vec3 lit = colorSample.rgb * (0.35 + 0.75 * facing) + 0.25 * pow(facing, 24.0);
+					colorSample.rgb = mix(colorSample.rgb, lit, overlayLighting);
+				}
+			}
 			colorSample.a = 1.0-pow((1.0 - colorSample.a), opacityCorrection);
 			colorSample.rgb *= colorSample.a;
 			colAcc= (1.0 - colAcc.a) * colorSample + colAcc;
@@ -435,7 +470,7 @@ const kRenderTail = `
 	else if (((overFarthest) > backNearest)) {
 		float dx = (overFarthest - backNearest)/1.73;
 		dx = fColor.a * pow(dx, overlayDepth);
-		overMix *= 1.0 - dx;
+		overMix *= 1.0 - dx * (1.0 - focusFade); // faded tissue no longer covers the overlay
 	}
 	fColor.rgb = mix(fColor.rgb, colAcc.rgb, overMix);
 	fColor.a = max(fColor.a, colAcc.a);
@@ -463,6 +498,9 @@ uniform mat4 mvpMtx;
 uniform mat4 matRAS;
 uniform vec4 clipPlaneColor;
 uniform float renderOverlayBlend;
+uniform highp sampler3D focus;
+uniform float focusAmount;
+uniform float overlayLighting;
 uniform highp sampler3D drawing;
 uniform highp sampler3D drawSmoothed;
 uniform float smoothDrawing;
@@ -558,6 +596,9 @@ uniform mat4 mvpMtx;
 uniform mat4 matRAS;
 uniform vec4 clipPlaneColor;
 uniform float renderOverlayBlend;
+uniform highp sampler3D focus;
+uniform float focusAmount;
+uniform float overlayLighting;
 uniform highp sampler3D drawing;
 uniform highp sampler3D drawSmoothed;
 uniform float smoothDrawing;
@@ -575,6 +616,8 @@ out vec4 fColor;
 			continue;
 		}
 		vec4 colorSample = texture(volume, samplePos.xyz);
+		if (samplePos.a < focusDepth)
+			colorSample.a *= 1.0 - focusFade;
 		samplePos += deltaDir; //advance ray position
 		if (colorSample.a >= 0.01) {
 			if (firstHit.a > len)
@@ -616,6 +659,9 @@ uniform mat4 normMtx;
 uniform mat4 matRAS;
 uniform vec4 clipPlaneColor;
 uniform float renderOverlayBlend;
+uniform highp sampler3D focus;
+uniform float focusAmount;
+uniform float overlayLighting;
 uniform highp sampler3D drawing, gradient;
 uniform highp sampler3D drawSmoothed;
 uniform float smoothDrawing;
@@ -679,6 +725,8 @@ export const fragRenderGradientShader =
  			// Cull voxels that are too aligned with the view direction
  			if (viewAlign > silhouetteThreshold)
  				colorSample.a = 0.0;
+			if (samplePos.a < focusDepth)
+				colorSample.a *= 1.0 - focusFade;
 			colorSample.rgb *= colorSample.a;
 			colAcc= (1.0 - colAcc.a) * colorSample + colAcc;
 			if ( colAcc.a > earlyTermination )

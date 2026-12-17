@@ -40,6 +40,29 @@
       </section>
 
       <section>
+        <h2>Tumor finder</h2>
+        <div class="scan-list" id="tumorPatients"></div>
+        <p class="hint">Or open two scans of one patient:</p>
+        <label class="file"><span>FLAIR</span><b id="tumorFlairName">Choose file…</b><input type="file" id="tumorFlair" /></label>
+        <label class="file"><span>T1c</span><b id="tumorT1cName">Choose file…</b><input type="file" id="tumorT1c" /></label>
+        <button id="tumorFind" class="primary wide" disabled>Find tumor</button>
+        <p class="hint" id="tumorStatus" role="status"></p>
+        <div id="tumorResult" hidden>
+          <div class="regions">
+            <p class="region total"><span>Whole tumor</span><output id="tumorTotal"></output></p>
+            <label class="region"><input type="checkbox" id="tumorShowSwelling" checked /><i style="background: #00b894"></i><span>Swelling</span><output id="tumorSwelling"></output></label>
+            <label class="region"><input type="checkbox" id="tumorShowCore" checked /><i style="background: #257de0"></i><span>Core</span><output id="tumorCore"></output></label>
+            <label class="region"><input type="checkbox" id="tumorShowEnhancing" checked /><i style="background: #f47230"></i><span>Enhancing (active)</span><output id="tumorEnhancing"></output></label>
+          </div>
+          <label class="field">
+            <span>Focus on tumor <output id="tumorFocusOut">0.90</output></span>
+            <input type="range" id="tumorFocus" min="0" max="1" step="0.05" value="0.9" />
+          </label>
+        </div>
+        <p class="hint">Student project, not a medical tool. Active tumors under 1 cm³ are often missed.</p>
+      </section>
+
+      <section>
         <h2>Presets</h2>
         <div class="chips" id="presets">
           <button data-preset="boundaries">Tissue boundaries</button>
@@ -115,7 +138,8 @@
     </footer>
 
     <script type="module">
-      import { Niivue, SHOW_RENDER } from './niivue/index.ts'
+      import { Niivue, NVImage, SHOW_RENDER } from './niivue/index.ts'
+      import { setupTumorPanel } from './neurovol/tumorPanel.ts'
 
       const SCANS = [
         { name: 'MNI152 T1', detail: 'Template · 1 mm', url: '../demos/images/mni152.nii.gz' },
@@ -150,6 +174,8 @@
 
       // ---- loading scans -------------------------------------------------
       nv.onImageLoaded = (vol) => {
+        if (vol !== nv.volumes[0]) return // an overlay, such as the tumor
+        tumorPanel.baseChanged(vol)
         $('loading').hidden = true
         const [, x, y, z] = vol.hdr.dims
         const [, sx, sy, sz] = vol.hdr.pixDims
@@ -163,10 +189,34 @@
         applyAll()
       }
 
-      async function loadScan(url, btn) {
+      let request = 0 // raised for every new choice: if scans load slowly, the last click wins
+      function selectScan(btn) {
+        request++
         document.querySelectorAll('.scan').forEach((b) => b.classList.toggle('active', b === btn))
+      }
+      const tumorPanel = setupTumorPanel(nv, {
+        setLoading: (on) => ($('loading').hidden = !on),
+        select: selectScan,
+        onFound: () => {
+          // a solid brain without a cut: the focus opens its own window on the tumor
+          $('clipOn').checked = false
+          $('grad').value = $('sil').value = 0
+          $('opacity').value = 1
+          $('presets').querySelectorAll('button').forEach((b) => b.classList.remove('active'))
+          applyClip()
+          applyGradient()
+          applyOpacity()
+        },
+      })
+
+      async function loadScan(url, btn) {
+        selectScan(btn)
+        const mine = request
         $('loading').hidden = false
-        await nv.loadVolumes([{ url }])
+        const vol = await NVImage.loadFromUrl({ url, trustCalMinMax: nv.opts.trustCalMinMax })
+        if (mine !== request) return
+        for (const old of [...nv.volumes].reverse()) nv.removeVolume(old)
+        nv.addVolume(vol)
       }
 
       SCANS.forEach((s, i) => {
@@ -182,9 +232,9 @@
         const input = Object.assign(document.createElement('input'), { type: 'file' })
         input.onchange = async () => {
           if (!input.files.length) return
-          document.querySelectorAll('.scan').forEach((b) => b.classList.remove('active'))
+          selectScan(null)
           $('loading').hidden = false
-          if (nv.volumes.length) nv.removeVolume(nv.volumes[0])
+          for (const vol of [...nv.volumes].reverse()) nv.removeVolume(vol)
           await nv.loadFromFile(input.files[0])
         }
         input.click()

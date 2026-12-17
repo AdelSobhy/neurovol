@@ -15,6 +15,11 @@ export default defineConfig({
     },
     server: {
         open: '/src/neurovol.html',
+        // these two headers let the tumor model use several processor threads
+        headers: {
+            'Cross-Origin-Opener-Policy': 'same-origin',
+            'Cross-Origin-Embedder-Policy': 'require-corp'
+        },
         fs: {
             // Allow serving files from one level up to the project root
             allow: ['../..']
@@ -22,7 +27,8 @@ export default defineConfig({
     },
     optimizeDeps: {
         // include: ['nifti-reader-js'],
-        exclude: ['@niivue/dcm2niix']
+        // onnxruntime-web loads its .wasm file from its own folder, so it must stay there
+        exclude: ['@niivue/dcm2niix', 'onnxruntime-web']
     },
     plugins: [
         commonjs({

@@ -15,15 +15,28 @@ npx vite
 
 Then open http://localhost:5173/ (it redirects to `src/neurovol.html`).
 
+## Tumor finder
+
+Pick a patient in the **Tumor finder** section (or open your own FLAIR and T1c scans) and press **Find tumor**. A small 3D U-Net that we trained marks the swelling, the tumor core and the enhancing tumor, and shows their volumes. It runs in the browser, so scans never leave the computer.
+
+The **Focus on tumor** slider fades the tissue in front of the tumor. This happens inside the ray caster, for every ray, so the opening follows the view while you rotate the brain.
+
+Your own scans must be aligned to each other, have 1 mm voxels and have the skull removed. **This is a student project, not a medical tool.** It often misses enhancing tumors under 1 cm³.
+
+How we trained and tested the model: `ml/01_before_training.ipynb` and `ml/02_training_results.ipynb`.
+
 ## Where things are
 
 - `packages/niivue/src/neurovol.html` and `neurovol.css`: the NeuroVol viewer page
-- `packages/niivue/src/niivue/`: the rendering engine (unchanged NiiVue source)
+- `packages/niivue/src/neurovol/`: the tumor finder (scan preparation, model, side panel)
+- `packages/niivue/src/niivue/`: the rendering engine. This is NiiVue plus our additions: `setFocusVolume`, `setFocusAmount` and `setOverlayLighting`
 - `packages/niivue/demos/images/`: bundled sample scans
+- `packages/niivue/demos/models/`: the trained tumor model
+- `ml/`: data preparation, training, evaluation and notebooks
 
 ## Credits and license
 
-NeuroVol is built on [NiiVue](https://github.com/niivue/niivue) (BSD-2-Clause, see `LICENSE`). The original NiiVue README follows. NiiVue's own development has moved to [niivue/mono](https://github.com/niivue/mono); the `upstream` git remote points at the original repository.
+NeuroVol is built on [NiiVue](https://github.com/niivue/niivue) (BSD-2-Clause, see `LICENSE`). The patients in `demos/images/tumor/` come from the [Medical Segmentation Decathlon](http://medicaldecathlon.com/) (Task01 BrainTumour, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). We kept the FLAIR and T1c scans of three patients and saved them as separate files; the model was trained on the same dataset. The original NiiVue README follows. NiiVue's own development has moved to [niivue/mono](https://github.com/niivue/mono); the `upstream` git remote points at the original repository.
 
 ---
 
